@@ -2,7 +2,7 @@
 
 Run Claude agents with limits on what they can reach, which secrets they can use and how much they can spend.
 
-> **Status: in design.** There is no module code yet. This README describes what is being built.
+> **Status: in development.** The agent module passes its mocked tests but has not been run against a real account yet. The policy and the `team-workspace` submodule are still to come.
 
 This is a community module. It is not made or supported by Anthropic. It builds on Anthropic's official [`anthropics/anthropic`](https://registry.terraform.io/providers/anthropics/anthropic/latest/docs) provider, which is in public beta.
 
@@ -12,7 +12,7 @@ An agent decides what to do while it runs, and the content it reads can influenc
 
 It is meant for small teams that use GitHub Actions and don't have a dedicated AI platform team.
 
-## What it will create
+## What it creates
 
 | Piece | Purpose |
 |---|---|
@@ -25,7 +25,7 @@ A submodule, `modules/team-workspace`, will create a team's workspace, its membe
 
 The two are separate because the provider can't create a workspace and the agents inside it in one apply. They also need different credentials.
 
-## Planned usage
+## Usage
 
 Input names may change before the first release.
 
@@ -38,15 +38,27 @@ module "reviewer" {
   system_prompt = file("${path.module}/prompts/reviewer.md")
   task          = "Review the Terraform in this repository and open an issue with your findings."
 
-  allowed_hosts    = ["api.github.com"]
-  max_run_cost_usd = 1
+  github_repository = { url = "https://github.com/example/infra" }
+  allowed_hosts     = ["api.github.com"]
+  max_run_cost_usd  = 1
+
+  secrets       = { GITHUB_TOKEN = { allowed_hosts = ["api.github.com"] } }
+  secret_values = { GITHUB_TOKEN = var.github_token }
 
   schedule = {
     cron     = "0 9 * * 1"
     timezone = "Europe/Belgrade"
   }
 }
+
+variable "github_token" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
 ```
+
+Give every token the least access that works. Terraform can't see what a token is allowed to do, so that limit is set where you create it. For a private repository, also set `repository_token`. The agent can use that token through git for the whole run, so keep it read-only unless you want the agent to push.
 
 ## Guardrails
 
@@ -55,7 +67,8 @@ module "reviewer" {
 - The sandbox network is always restricted to the hosts you list.
 - Every run started by the deployment has a spending cap.
 - Each secret works only on the hosts you name, and its value is never stored in Terraform state.
-- Web search and web fetch are off by default.
+- Only six tools are on: running commands, and reading, writing, editing, finding and searching files. Web search and web fetch are off.
+- Anthropic checks each tool call before it runs. Risky calls are denied. Unclear ones pause the run until someone approves them, which can hold up a scheduled run.
 
 **Set by your policy**
 
@@ -64,6 +77,7 @@ A module only protects the people who use it. An [OPA](https://www.openpolicyage
 ## What it does not protect against
 
 - **An allowed host is still a way out.** If the agent can reach `api.github.com`, it could post data there.
+- **The cap is per run.** A frequent schedule can still add up.
 - **The agent can be wrong.** Guardrails limit harm, not bad advice.
 - **Runs started outside Terraform.** Someone with developer access to the workspace can start the agent through the API with a different environment and no cap. Keep that access small.
 - **Plain text in state.** System prompts are stored in Terraform state and plans. Keep both private.
@@ -76,7 +90,7 @@ A module only protects the people who use it. An [OPA](https://www.openpolicyage
 
 ## Roadmap
 
-- [ ] Guarded agent module with mocked tests
+- [x] Guarded agent module with mocked tests
 - [ ] `team-workspace` submodule
 - [ ] OPA policy with its own tests
 - [ ] Examples
