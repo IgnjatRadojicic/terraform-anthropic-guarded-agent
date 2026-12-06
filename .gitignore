@@ -1,0 +1,43 @@
+# Terraform working files
+.terraform/
+crash.log
+crash.*.log
+
+# State and plans hold prompts in plain text
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+tfplan.json
+plan.json
+
+# Variable files can hold secrets
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Local overrides
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Terraform CLI configuration can hold tokens
+.terraformrc
+terraform.rc
+
+# Modules leave provider locking to the configuration that calls them
+.terraform.lock.hcl
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
