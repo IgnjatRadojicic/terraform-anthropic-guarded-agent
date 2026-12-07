@@ -114,6 +114,15 @@ variable "secrets" {
     error_message = "Name secrets like environment variables, such as GITHUB_TOKEN."
   }
 
+  # The placeholder would replace a variable that the sandbox itself needs.
+  validation {
+    condition = alltrue([
+      for name in keys(var.secrets) :
+      !can(regex("^(PATH|HOME|USER|SHELL|PWD|TMPDIR|IFS|ENV|BASH_ENV|SSL_CERT_FILE|SSL_CERT_DIR)$|^LD_|_PROXY$", name))
+    ])
+    error_message = "That name is used by the system, such as PATH, LD_PRELOAD or HTTPS_PROXY. Pick another one."
+  }
+
   validation {
     condition = alltrue([
       for secret in values(var.secrets) :
