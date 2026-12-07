@@ -111,6 +111,18 @@ run "rejects_repository_token_without_repository" {
   expect_failures = [var.repository_token]
 }
 
+run "rejects_system_variable_as_secret_name" {
+  command = plan
+
+  variables {
+    allowed_hosts = ["api.github.com"]
+    secrets       = { HTTPS_PROXY = { allowed_hosts = ["api.github.com"] } }
+    secret_values = { HTTPS_PROXY = "fake-value" }
+  }
+
+  expect_failures = [var.secrets]
+}
+
 run "rejects_secret_on_unlisted_host" {
   command = plan
 
