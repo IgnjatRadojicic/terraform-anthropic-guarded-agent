@@ -2,7 +2,7 @@
 
 Run Claude agents with limits on what they can reach, which secrets they can use and how much they can spend.
 
-> **Status: in development.** The agent module passes its mocked tests but has not been run against a real account yet. The policy and the `team-workspace` submodule are still to come.
+> **Status: in development.** The agent module has been tested with a real account. See [what we found](docs/findings.md). The policy and the `team-workspace` submodule are still to come.
 
 This is a community module. It is not made or supported by Anthropic. It builds on Anthropic's official [`anthropics/anthropic`](https://registry.terraform.io/providers/anthropics/anthropic/latest/docs) provider, which is in public beta.
 
@@ -64,11 +64,11 @@ Give every token the least access that works. Terraform can't see what a token i
 
 **Set by the module**
 
-- The sandbox network is always restricted to the hosts you list.
+- The sandbox can only reach the hosts you list, plus the one repository you attach.
 - Every run started by the deployment has a spending cap.
 - Each secret works only on the hosts you name, and its value is never stored in Terraform state.
 - Only six tools are on: running commands, and reading, writing, editing, finding and searching files. Web search and web fetch are off.
-- Anthropic checks each tool call before it runs. Risky calls are denied. Unclear ones pause the run until someone approves them, which can hold up a scheduled run.
+- Anthropic checks each tool call before it runs. It can deny a call, or pause the run until someone approves it. Treat this as an extra check. In our tests it allowed every call, and the network and token limits did the blocking.
 
 **Set by your policy**
 
@@ -77,10 +77,16 @@ A module only protects the people who use it. An [OPA](https://www.openpolicyage
 ## What it does not protect against
 
 - **An allowed host is still a way out.** If the agent can reach `api.github.com`, it could post data there.
-- **The cap is per run.** A frequent schedule can still add up.
+- **The cap is per run, and not exact.** A frequent schedule can still add up. A run stops after the step that reaches the cap, so it can go over by about one step.
+- **A token that can write.** Terraform can't see a token's permissions. If `repository_token` can write, the agent can push.
 - **The agent can be wrong.** Guardrails limit harm, not bad advice.
 - **Runs started outside Terraform.** Someone with developer access to the workspace can start the agent through the API with a different environment and no cap. Keep that access small.
 - **Plain text in state.** System prompts are stored in Terraform state and plans. Keep both private.
+- **Old runs.** Destroying the module doesn't delete the history of past runs at Anthropic.
+
+## What a run costs
+
+You pay for tokens and run time when the agent runs, not when you apply. Reviewing this small repository once with Claude Opus 5.5 cost $0.33. Short test runs with Claude Haiku 5.5 cost less than a cent each. Larger repositories cost more, so start with a manual run before you add a schedule.
 
 ## Requirements
 
@@ -94,5 +100,5 @@ A module only protects the people who use it. An [OPA](https://www.openpolicyage
 - [ ] `team-workspace` submodule
 - [ ] OPA policy with its own tests
 - [ ] Examples
-- [ ] First real deployment, with findings written up
+- [x] First real deployment, with findings written up
 - [ ] 0.1.0 release
