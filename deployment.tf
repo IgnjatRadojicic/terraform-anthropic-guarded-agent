@@ -16,7 +16,8 @@ resource "anthropic_beta_deployment" "this" {
     }
   }
 
-  # Anthropic ends a run that reaches this limit. The amount is in cents.
+  # Anthropic stops a run after the step that reaches this limit, so a run can go
+  # over by about one step. The amount is in cents.
   budget = {
     limit = {
       max_list_cost = {
@@ -44,8 +45,9 @@ resource "anthropic_beta_deployment" "this" {
     }
   }
 
-  # Cloned into the sandbox for each run. The token stays usable through git, so
-  # its permissions decide whether the agent can push.
+  # Cloned into the sandbox for each run. This opens a path to this repository
+  # even when github.com isn't an allowed host. The token stays usable through
+  # git, so its permissions decide whether the agent can push.
   resources = var.github_repository == null ? null : [
     {
       github_repository = {
