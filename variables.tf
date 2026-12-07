@@ -162,7 +162,7 @@ variable "secret_values" {
 # --- When it runs and what it can spend ---
 
 variable "max_run_cost_usd" {
-  description = "The most one run can spend, in US dollars at list price, such as 0.5. There is no default, so the limit is always a decision."
+  description = "The most one run can spend, in US dollars at list price, such as 0.5. A run stops after the step that reaches it, so it can go over by about one step. There is no default, so the limit is always a decision."
   type        = number
   nullable    = false
 
