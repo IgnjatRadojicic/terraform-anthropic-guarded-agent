@@ -101,6 +101,11 @@ run "secrets_only_work_in_headers_on_their_own_hosts" {
     )
     error_message = "The secret must only be added to headers."
   }
+
+  assert {
+    condition     = anthropic_beta_vault.this[0].deletion_protection
+    error_message = "Deletion protection must be on by default for the vault."
+  }
 }
 
 run "full_setup_applies" {
