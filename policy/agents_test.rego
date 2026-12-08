@@ -18,7 +18,7 @@ environment := {"config": {"cloud": {"networking": {"limited": {
 	"allow_package_managers": false,
 }}}}}
 
-agent := {"model": {"id": "claude-haiku-5-5"}, "mcp_servers": null}
+agent := {"model": {"id": "claude-haiku-5-5"}, "mcp_servers": null, "multiagent": null}
 
 credential := {"auth": {"environment_variable": {"networking": {"limited": {"allowed_hosts": ["api.github.com"]}}}}}
 
@@ -80,7 +80,7 @@ test_other_model_is_rejected if {
 }
 
 test_unknown_model_is_rejected if {
-	problems("anthropic_beta_agent", {"mcp_servers": null}) == {"x: model (unknown) is not approved"}
+	problems("anthropic_beta_agent", json.remove(agent, ["model"])) == {"x: model (unknown) is not approved"}
 }
 
 # --- Rule 3: hosts ---
@@ -166,7 +166,7 @@ test_mcp_server_is_rejected if {
 }
 
 test_unknown_mcp_servers_are_rejected if {
-	problems("anthropic_beta_agent", {"model": agent.model}) == {"x: MCP servers are not allowed"}
+	problems("anthropic_beta_agent", json.remove(agent, ["mcp_servers"])) == {"x: MCP servers are not allowed"}
 }
 
 test_network_switches_must_be_false if {
@@ -176,6 +176,88 @@ test_network_switches_must_be_false if {
 
 		problems("anthropic_beta_environment", with_network({setting: true})) == expected
 		problems("anthropic_beta_environment", left_out) == expected
+	}
+}
+
+# --- Rule 8: parts from this plan ---
+
+# A plan with an existing sandbox and a deployment that uses it.
+with_sandbox(deployment_after) := {"resource_changes": [
+	{"address": "sandbox", "mode": "managed", "type": "anthropic_beta_environment", "change": {"after": object.union(environment, {"id": "env_planned"})}},
+	{"address": "x", "mode": "managed", "type": "anthropic_beta_deployment", "change": {"after": deployment_after}},
+]}
+
+test_new_parts_pass if {
+	# Their IDs aren't known yet, so they are left out of the plan.
+	problems("anthropic_beta_deployment", deployment) == set()
+}
+
+test_existing_part_in_this_plan_passes if {
+	result := deny with input as with_sandbox(object.union(deployment, {"environment_id": "env_planned"}))
+		with data.limits as limits
+	result == set()
+}
+
+test_parts_from_outside_this_plan_are_rejected if {
+	changed := object.union(deployment, {
+		"environment_id": "env_handmade",
+		"agent": {"agent": {"id": "agent_handmade", "version": 1}},
+		"vault_ids": ["vlt_handmade"],
+	})
+	problems("anthropic_beta_deployment", changed) == {
+		"x: env_handmade is not in this plan, so the policy can't check it",
+		"x: agent_handmade is not in this plan, so the policy can't check it",
+		"x: vlt_handmade is not in this plan, so the policy can't check it",
+	}
+}
+
+test_deleted_part_does_not_count if {
+	plan_with_deleted := {"resource_changes": [
+		{"address": "old", "mode": "managed", "type": "anthropic_beta_environment", "change": {"before": {"id": "env_old"}, "after": null}},
+		{"address": "x", "mode": "managed", "type": "anthropic_beta_deployment", "change": {"after": object.union(deployment, {"environment_id": "env_old"})}},
+	]}
+	result := deny with input as plan_with_deleted with data.limits as limits
+	result == {"x: env_old is not in this plan, so the policy can't check it"}
+}
+
+# --- Rule 9: advisors and helper agents ---
+
+test_helpers_are_rejected if {
+	every multiagent in [
+		{"multiagent_20261001": {"advisor": {"enabled": {"model": "claude-fable-5-2"}}}},
+		{"coordinator": {"agents": [{"agent": {"id": "agent_handmade"}}]}},
+	] {
+		changed := object.union(agent, {"multiagent": multiagent})
+		problems("anthropic_beta_agent", changed) == {"x: advisors and helper agents are not allowed"}
+	}
+}
+
+test_unknown_helpers_are_rejected if {
+	problems("anthropic_beta_agent", json.remove(agent, ["multiagent"])) == {"x: advisors and helper agents are not allowed"}
+}
+
+# --- Rule 10: known types ---
+
+test_unknown_anthropic_type_is_rejected if {
+	bedrock := {"model": {"id": "us.anthropic.claude-fable-5-2"}}
+	problems("anthropic_beta_bedrock_agent", bedrock) == {"x: the policy doesn't check anthropic_beta_bedrock_agent yet, so it is not allowed"}
+}
+
+test_type_is_found_by_provider_too if {
+	renamed := {"resource_changes": [{
+		"address": "x",
+		"mode": "managed",
+		"type": "claude_agent",
+		"provider_name": "registry.terraform.io/anthropics/anthropic",
+		"change": {"after": {}},
+	}]}
+	result := deny with input as renamed with data.limits as limits
+	result == {"x: the policy doesn't check claude_agent yet, so it is not allowed"}
+}
+
+test_team_workspace_types_pass if {
+	every type in ["anthropic_workspace", "anthropic_service_account", "anthropic_federation_issuer", "anthropic_federation_rule"] {
+		problems(type, {"name": "payments"}) == set()
 	}
 }
 
