@@ -80,6 +80,23 @@ run "only_six_tools_are_on_and_each_call_is_checked" {
   }
 }
 
+run "settings_changed_by_hand_are_undone" {
+  command = plan
+
+  variables {
+    effort = "low"
+  }
+
+  assert {
+    condition = (
+      anthropic_beta_agent.this.model.speed == "standard" &&
+      anthropic_beta_agent.this.model.effort == "low" &&
+      anthropic_beta_agent.this.execution_identity.service_account != null
+    )
+    error_message = "Speed, effort and identity must be set, or Terraform keeps a value changed by hand."
+  }
+}
+
 run "secrets_only_work_in_headers_on_their_own_hosts" {
   command = plan
 
