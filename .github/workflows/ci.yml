@@ -1,0 +1,88 @@
+# Runs every test on pull requests and on main. Everything is mocked, so it needs
+# no Anthropic account.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Terraform ${{ matrix.terraform }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest version the module supports, and the one it was built with.
+          - terraform: 1.11.4
+            sha256: 1ce994251c00281d6845f0f268637ba50c0005657eb3cf096b92f753b42ef4dc
+          - terraform: 1.16.0
+            sha256: 41d05b927aa174f15d1228c4eba832a323b716c68b415ef5a00179f46cc602d3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Terraform and Conftest
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ matrix.terraform }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          curl -sSfL -o terraform.zip "https://releases.hashicorp.com/terraform/$VERSION/terraform_${VERSION}_linux_amd64.zip"
+          curl -sSfL -o conftest.tar.gz https://github.com/open-policy-agent/conftest/releases/download/v0.71.1/conftest_0.71.1_Linux_x86_64.tar.gz
+          sha256sum --check --strict <<SUMS
+          $SHA256  terraform.zip
+          c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985  conftest.tar.gz
+          SUMS
+          mkdir tools
+          unzip -q terraform.zip terraform -d tools
+          tar -xzf conftest.tar.gz -C tools conftest
+          echo "$PWD/tools" >> "$GITHUB_PATH"
+
+      - name: Check formatting
+        run: |
+          terraform fmt -check -diff -recursive
+          conftest fmt --check policy
+
+      - name: Test the agent module
+        run: |
+          terraform init -input=false
+          terraform validate
+          terraform test
+
+      - name: Test the team-workspace submodule
+        working-directory: modules/team-workspace
+        run: |
+          terraform init -input=false
+          terraform validate
+          terraform test
+
+      - name: Test the policy
+        run: conftest verify --policy policy
+
+      - name: Policy accepts the basic example
+        working-directory: examples/basic
+        run: |
+          terraform init -input=false
+          terraform test -json -verbose | jq -e 'select(.type == "test_plan") | .test_plan' > plan.json
+          conftest test plan.json --policy ../../policy --data ../../policy/limits.yaml
+
+      - name: Policy finds all 13 problems in the unsafe setup
+        working-directory: tests/unsafe
+        run: |
+          terraform init -input=false
+          terraform test -json -verbose | jq -e 'select(.type == "test_plan") | .test_plan' > plan.json
+          conftest test plan.json --policy ../../policy --data ../../policy/limits.yaml --output json > result.json || true
+          jq -r '.[].failures[].msg' result.json | tee problems.txt
+          test "$(wc -l < problems.txt)" -eq 13
