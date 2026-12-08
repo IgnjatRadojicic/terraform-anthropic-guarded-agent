@@ -30,8 +30,9 @@ resource "anthropic_beta_vault_credential" "this" {
         }
       }
 
-      # Headers are where APIs expect tokens. Leaving the body out means the
-      # agent can't post the real value as content, such as in an issue.
+      # Headers are where APIs expect tokens. Leaving the body out means the real
+      # value is never added to content, such as an issue. The agent can still read
+      # it if the host repeats a header in its answer, as api.github.com does.
       injection_location = {
         header = true
         body   = false
