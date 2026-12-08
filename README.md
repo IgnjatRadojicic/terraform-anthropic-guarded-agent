@@ -59,7 +59,7 @@ variable "github_token" {
 
 [`examples/basic`](examples/basic) is a complete version of this.
 
-Give every token the least access that works. Terraform can't see what a token is allowed to do, so that limit is set where you create it. For a private repository, also set `repository_token`. The agent can use that token through git for the whole run, so keep it read-only unless you want the agent to push.
+Give every token the least access that works, and let it expire soon. Terraform can't see what a token is allowed to do, so that limit is set where you create it. For a private repository, also set `repository_token`. The agent can use that token through git for the whole run, so keep it read-only unless you want the agent to push.
 
 ## Team workspace
 
@@ -148,6 +148,7 @@ In GitHub Actions, set `shell: bash` if you pipe Conftest's output anywhere. Oth
 - **An allowed host is still a way out.** If the agent can reach `api.github.com`, it could post data there.
 - **The cap is per run, and not exact.** Several deployments, or many runs started by hand, can still add up. A run stops after the step that reaches the cap, so it can go over by about one step.
 - **A token that can write.** Terraform can't see a token's permissions. If `repository_token` can write, the agent can push.
+- **A host that repeats what you send it.** The real secret is added to request headers, and answers come back unfiltered. If the host repeats a header in its answer, the agent can read the secret. `api.github.com` does this with the `Accept` header, so use tokens that expire soon and can do little, such as GitHub App tokens. Anthropic's [security guide](https://platform.claude.com/docs/en/managed-agents/secure-deployment) warns about this too.
 - **A hand-made part passed through another resource.** Rule 8 only sees IDs that are known when you plan. An ID passed through another resource, such as `terraform_data`, can stay unknown until apply, and the policy treats an unknown ID as new.
 - **Any repository can be attached.** The policy doesn't check which one, and an attached repository is reachable even when `github.com` isn't an approved host.
 - **The agent can be wrong.** Guardrails limit harm, not bad advice.
