@@ -76,3 +76,18 @@ spending_is_capped(r) if {
 	cents > 0
 	cents <= round(data.limits.max_run_cost_usd * 100)
 }
+
+# Rule 5: a deployment may start by itself at most once a day.
+deny contains msg if {
+	some r in resources
+	r.type == "anthropic_beta_deployment"
+	not runs_at_most_daily(r)
+	msg := sprintf("%s: its schedule may run at most once a day", [r.address])
+}
+
+# No schedule: runs only start by hand.
+runs_at_most_daily(r) if r.change.after.schedule == null
+
+# One fixed minute and one fixed hour, such as "0 9 * * 1". The last three fields
+# only choose the days.
+runs_at_most_daily(r) if regex.match(`^\d+ \d+ \S+ \S+ \S+$`, r.change.after.schedule.cron.expression)
