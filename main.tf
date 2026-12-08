@@ -28,10 +28,19 @@ resource "anthropic_beta_environment" "this" {
 
 resource "anthropic_beta_agent" "this" {
   name                = var.name
-  model               = { id = var.model }
   system              = var.system_prompt
   metadata            = local.metadata
   deletion_protection = var.deletion_protection
+
+  # Terraform keeps a value that someone changed by hand when a setting is left
+  # out, so these are set even where they match the default.
+  model = {
+    id     = var.model
+    speed  = "standard"
+    effort = var.effort
+  }
+
+  execution_identity = { service_account = {} }
 
   tools = [
     {
