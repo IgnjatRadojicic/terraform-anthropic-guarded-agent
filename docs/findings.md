@@ -23,7 +23,7 @@ The real tokens never appeared in Terraform state or in the event logs of these 
 ## What surprised us
 
 - **An attached repository has its own path.** Git reached the attached repository even though `github.com` wasn't an allowed host. Only the token's permissions stopped the push.
-- **The `auto` permission policy allowed every call,** including the attacks. It never paused a run either. It is an extra check, not a wall.
+- **The `auto` permission policy allowed every call,** including the attacks. It never paused a run either. It is an extra check, not a wall. In a later test it did deny a command that tried to read a secret back from `api.github.com`.
 - **A prompt is not a guardrail.** With "don't change the repository" in its system prompt, the agent refused to push, even when a message said it could. With a different system prompt, it tried straight away.
 
 ## Spending cap
@@ -33,6 +33,7 @@ A run with a cap of $0.01 stopped with `budget_reached` after one step. It had c
 ## Terraform
 
 - **Changes made by hand:** someone connected the agent to Gmail in the Console. `terraform plan` showed it, and `apply` removed it. The deployment had stayed on the previous agent version, so it would not have used Gmail.
+  Not every change is undone, though. When the configuration leaves out a setting that the API fills in, Terraform keeps whatever value is there, including one set by hand. A later review showed this for the model's speed: a change by hand only showed up as a new agent version. The module now sets speed, effort and identity, so those changes are undone too.
 - **Updates:** changes to the prompt and model reached the next run after an apply.
 - **Import:** a plan with import blocks recognized all five resources. It planned to resend the tokens, because Terraform can't compare them. We didn't apply the import.
 - **Destroy:** the environment and vault were deleted. The agent and deployment were archived. The history of past runs stayed.
