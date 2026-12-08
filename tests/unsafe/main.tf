@@ -107,3 +107,27 @@ resource "anthropic_beta_environment" "extra_access" {
     }
   }
 }
+
+# Uses parts made by hand, so the policy can't see inside them.
+resource "anthropic_beta_deployment" "handmade_parts" {
+  name           = "quick-test-4"
+  environment_id = "env_handmade"
+  vault_ids      = ["vlt_handmade"]
+  agent          = { agent = { id = "agent_handmade", version = 1 } }
+  initial_events = [{ user_message = { content = [{ text = { text = "Say hello." } }] } }]
+  budget         = { limit = { max_list_cost = { amount = "100", currency = "USD" } } }
+}
+
+# An approved model that asks an unapproved one for advice.
+resource "anthropic_beta_agent" "with_advisor" {
+  name       = "quick-test-3"
+  model      = { id = "claude-haiku-5-5" }
+  multiagent = { multiagent_20261001 = { advisor = { enabled = { model = "claude-fable-5-2" } } } }
+}
+
+# A kind of agent that the policy doesn't know.
+resource "anthropic_beta_bedrock_agent" "elsewhere" {
+  name               = "quick-test"
+  model              = { id = "us.anthropic.claude-fable-5-2" }
+  execution_identity = { aws_role = { role_arn = "arn:aws:iam::123456789012:role/example" } }
+}

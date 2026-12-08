@@ -78,11 +78,11 @@ jobs:
           terraform test -json -verbose | jq -e 'select(.type == "test_plan") | .test_plan' > plan.json
           conftest test plan.json --policy ../../policy --data ../../policy/limits.yaml
 
-      - name: Policy finds all 13 problems in the unsafe setup
+      - name: Policy finds all 18 problems in the unsafe setup
         working-directory: tests/unsafe
         run: |
           terraform init -input=false
           terraform test -json -verbose | jq -e 'select(.type == "test_plan") | .test_plan' > plan.json
           conftest test plan.json --policy ../../policy --data ../../policy/limits.yaml --output json > result.json || true
           jq -r '.[].failures[].msg' result.json | tee problems.txt
-          test "$(wc -l < problems.txt)" -eq 13
+          test "$(wc -l < problems.txt)" -eq 18
