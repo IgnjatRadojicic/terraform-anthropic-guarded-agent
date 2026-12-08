@@ -69,8 +69,10 @@ jobs:
       TF_VAR_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
       TF_VAR_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
       ANTHROPIC_PROFILE: live-test
+    # These replace the defaults above, so the shell is set again.
     defaults:
       run:
+        shell: bash
         working-directory: live-test/agent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
