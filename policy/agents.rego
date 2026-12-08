@@ -121,3 +121,33 @@ is_switched_off(r, setting) if r.change.after.config.cloud.networking.limited[se
 deny contains "this is not a Terraform plan in JSON" if not is_plan
 
 is_plan if is_array(input.resource_changes)
+
+# Rule 8: a deployment may only use agents, sandboxes and vaults from this plan,
+# where the rules above can check them.
+deny contains msg if {
+	some r in resources
+	r.type == "anthropic_beta_deployment"
+	some id in used_ids(r)
+	not id in planned_ids
+	msg := sprintf("%s: %s is not in this plan, so the policy can't check it", [r.address, id])
+}
+
+# Only IDs that are already known. A new resource gets its ID during apply, so an
+# unknown ID belongs to something this plan creates.
+used_ids(r) := {id |
+	some id in array.concat(
+		[object.get(r.change.after, "environment_id", null), object.get(r.change.after, ["agent", "agent", "id"], null)],
+		list_or_empty(object.get(r.change.after, "vault_ids", null)),
+	)
+	is_string(id)
+}
+
+list_or_empty(x) := x if is_array(x)
+
+list_or_empty(x) := [] if not is_array(x)
+
+planned_ids contains r.change.after.id if {
+	some r in resources
+	r.type in {"anthropic_beta_agent", "anthropic_beta_environment", "anthropic_beta_vault"}
+	is_string(r.change.after.id)
+}
