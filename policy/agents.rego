@@ -21,3 +21,14 @@ deny contains msg if {
 }
 
 network_is_limited(r) if is_object(r.change.after.config.cloud.networking.limited)
+
+# Rule 2: an agent may only use an approved model.
+deny contains msg if {
+	some r in resources
+	r.type == "anthropic_beta_agent"
+	model := object.get(r.change.after, ["model", "id"], "(unknown)")
+	not model_is_approved(model)
+	msg := sprintf("%s: model %v is not approved", [r.address, model])
+}
+
+model_is_approved(model) if model in data.limits.models
