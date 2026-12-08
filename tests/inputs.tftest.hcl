@@ -31,6 +31,16 @@ run "rejects_other_vendors_models" {
   expect_failures = [var.model]
 }
 
+run "rejects_unknown_effort" {
+  command = plan
+
+  variables {
+    effort = "extreme"
+  }
+
+  expect_failures = [var.effort]
+}
+
 run "rejects_empty_system_prompt" {
   command = plan
 
