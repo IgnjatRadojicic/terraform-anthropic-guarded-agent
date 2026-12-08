@@ -161,3 +161,34 @@ deny contains msg if {
 }
 
 has_no_helpers(r) if r.change.after.multiagent == null
+
+# Rule 10: only Anthropic resources that this policy knows. A new kind of agent
+# would otherwise pass every rule above unchecked.
+deny contains msg if {
+	some r in resources
+	is_anthropic(r)
+	not r.type in known_types
+	msg := sprintf("%s: the policy doesn't check %s yet, so it is not allowed", [r.address, r.type])
+}
+
+is_anthropic(r) if startswith(r.type, "anthropic_")
+
+is_anthropic(r) if r.provider_name == "registry.terraform.io/anthropics/anthropic"
+
+known_types := {
+	# Checked by the rules above.
+	"anthropic_beta_agent",
+	"anthropic_beta_environment",
+	"anthropic_beta_vault",
+	"anthropic_beta_vault_credential",
+	"anthropic_beta_deployment",
+	# Made by the team-workspace submodule, or limit spending. They don't run agents.
+	"anthropic_workspace",
+	"anthropic_workspace_member",
+	"anthropic_service_account",
+	"anthropic_workspace_service_account",
+	"anthropic_federation_issuer",
+	"anthropic_federation_rule",
+	"anthropic_federation_rule_workspace",
+	"anthropic_beta_spend_limit",
+}
