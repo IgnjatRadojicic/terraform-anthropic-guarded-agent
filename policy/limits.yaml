@@ -1,0 +1,14 @@
+# Your company's limits for Claude agents. Copy this file and change the values.
+limits:
+  # Models an agent may use.
+  models:
+    - claude-haiku-5-5
+    - claude-sonnet-5-5
+    - claude-opus-5-5
+
+  # Hosts a sandbox or a secret may be used with.
+  hosts:
+    - api.github.com
+
+  # The highest spending cap a deployment may set for one run, in US dollars.
+  max_run_cost_usd: 1
