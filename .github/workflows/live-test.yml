@@ -1,0 +1,141 @@
+# Tests the module against a real Anthropic account, without a stored API key.
+#
+# On main the login must work, and the run creates an agent and deletes it again.
+# On any other branch the login must be refused.
+name: Live test
+
+on:
+  push:
+    paths:
+      - live-test/**
+      - .github/workflows/live-test.yml
+
+permissions:
+  contents: read
+  id-token: write # Lets the run ask GitHub for its signed note.
+
+# One run at a time, so two runs never create the same agent.
+concurrency: live-test-${{ github.ref }}
+
+# With this shell, a failure anywhere in a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+  WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+  SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+  FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+
+jobs:
+  other-branch:
+    name: Login is refused
+    # Skipped until the admin setup is done.
+    if: github.ref != 'refs/heads/main' && vars.ANTHROPIC_FEDERATION_RULE_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Try to log in
+        run: |
+          note=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -er .value)
+          echo "::add-mask::$note"
+
+          status=$(jq -n --arg note "$note" '{
+              grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+              assertion: $note,
+              federation_rule_id: env.FEDERATION_RULE_ID,
+              organization_id: env.ORGANIZATION_ID,
+              service_account_id: env.SERVICE_ACCOUNT_ID,
+              workspace_id: env.WORKSPACE_ID
+            }' | curl -sS -o "$RUNNER_TEMP/answer.json" -w '%{http_code}' \
+              -H "content-type: application/json" -d @- https://api.anthropic.com/v1/oauth/token)
+
+          echo "Anthropic answered with status $status"
+          case "$status" in
+            400 | 401 | 403) jq '{error, error_description}' "$RUNNER_TEMP/answer.json" ;;
+            *) echo "::error::Expected the login to be refused"; exit 1 ;;
+          esac
+
+  main:
+    name: Create and delete an agent
+    if: github.ref == 'refs/heads/main' && vars.ANTHROPIC_FEDERATION_RULE_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      TF_VAR_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      ANTHROPIC_PROFILE: live-test
+    defaults:
+      run:
+        working-directory: live-test/agent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Downloaded directly and checked, so no third-party action gets near the login.
+      - name: Install Terraform and Conftest
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSfLO https://releases.hashicorp.com/terraform/1.16.0/terraform_1.16.0_linux_amd64.zip
+          curl -sSfLO https://github.com/open-policy-agent/conftest/releases/download/v0.71.1/conftest_0.71.1_Linux_x86_64.tar.gz
+          sha256sum --check --strict <<'SUMS'
+          41d05b927aa174f15d1228c4eba832a323b716c68b415ef5a00179f46cc602d3  terraform_1.16.0_linux_amd64.zip
+          c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985  conftest_0.71.1_Linux_x86_64.tar.gz
+          SUMS
+          mkdir tools
+          unzip -q terraform_1.16.0_linux_amd64.zip terraform -d tools
+          tar -xzf conftest_0.71.1_Linux_x86_64.tar.gz -C tools conftest
+          echo "$PWD/tools" >> "$GITHUB_PATH"
+
+      - run: terraform init
+
+      # Saves GitHub's note and a profile that says how to use it. The provider
+      # trades the note for a login that lasts at most 15 minutes.
+      - name: Set up the login
+        run: |
+          umask 077
+          config="$RUNNER_TEMP/anthropic"
+          mkdir -p "$config/configs"
+          curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -er .value > "$config/note"
+          jq -n --arg note "$config/note" '{
+            version: "1.0",
+            authentication: {
+              type: "oidc_federation",
+              federation_rule_id: env.FEDERATION_RULE_ID,
+              service_account_id: env.SERVICE_ACCOUNT_ID,
+              identity_token: { source: "file", path: $note }
+            },
+            organization_id: env.ORGANIZATION_ID,
+            workspace_id: env.WORKSPACE_ID
+          }' > "$config/configs/live-test.json"
+          echo "ANTHROPIC_CONFIG_DIR=$config" >> "$GITHUB_ENV"
+
+      - name: Policy rejects a cap that is too high
+        run: |
+          terraform plan -out=unsafe.tfplan -var max_run_cost_usd=5 > /dev/null
+          terraform show -json unsafe.tfplan > plan.json
+          if conftest test plan.json --policy ../../policy --data ../../policy/limits.yaml | tee result.txt; then
+            echo "::error::Expected the policy to reject this plan"
+            exit 1
+          fi
+          grep -q "must have a spending cap" result.txt
+
+      - name: Policy accepts the real plan
+        run: |
+          terraform plan -out=tfplan
+          terraform show -json tfplan > plan.json
+          conftest test plan.json --policy ../../policy --data ../../policy/limits.yaml
+
+      - name: Create the agent
+        run: terraform apply tfplan
+
+      # Also runs when a step above fails, so nothing is left behind.
+      - name: Delete the agent
+        if: always()
+        run: terraform destroy -auto-approve
