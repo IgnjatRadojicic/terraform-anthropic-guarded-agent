@@ -115,3 +115,9 @@ has_no_mcp_servers(r) if r.change.after.mcp_servers == []
 # Leaving a setting out isn't enough. Terraform could then keep a value that
 # someone changed by hand.
 is_switched_off(r, setting) if r.change.after.config.cloud.networking.limited[setting] == false
+
+# Rule 7: the input must be a Terraform plan. Anything else has no resources to
+# check, so every rule above would pass.
+deny contains "this is not a Terraform plan in JSON" if not is_plan
+
+is_plan if is_array(input.resource_changes)
