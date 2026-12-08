@@ -2,7 +2,7 @@
 
 Run Claude agents with limits on what they can reach, which secrets they can use and how much they can spend.
 
-> **Status: in development.** The agent module, the policy and the `team-workspace` submodule have been tested with a real account. See [what we found](docs/findings.md).
+> **Status: early release.** Inputs can still change between minor versions. The agent module, the policy and the `team-workspace` submodule have been tested with a real account. See [what we found](docs/findings.md).
 
 This is a community module. It is not made or supported by Anthropic. It builds on Anthropic's official [`anthropics/anthropic`](https://registry.terraform.io/providers/anthropics/anthropic/latest/docs) provider, which is in public beta.
 
@@ -27,11 +27,10 @@ The two are separate because the provider can't create a workspace and the agent
 
 ## Usage
 
-Input names may change before the first release.
-
 ```hcl
 module "reviewer" {
-  source = "github.com/IgnjatRadojicic/terraform-anthropic-guarded-agent"
+  source  = "IgnjatRadojicic/guarded-agent/anthropic"
+  version = "~> 0.1.0"
 
   name          = "terraform-reviewer"
   model         = "claude-opus-5-5"
@@ -58,6 +57,8 @@ variable "github_token" {
 }
 ```
 
+[`examples/basic`](examples/basic) is a complete version of this.
+
 Give every token the least access that works. Terraform can't see what a token is allowed to do, so that limit is set where you create it. For a private repository, also set `repository_token`. The agent can use that token through git for the whole run, so keep it read-only unless you want the agent to push.
 
 ## Team workspace
@@ -72,7 +73,8 @@ resource "anthropic_federation_issuer" "github" {
 }
 
 module "payments" {
-  source = "github.com/IgnjatRadojicic/terraform-anthropic-guarded-agent//modules/team-workspace"
+  source  = "IgnjatRadojicic/guarded-agent/anthropic//modules/team-workspace"
+  version = "~> 0.1.0"
 
   name      = "payments"
   issuer_id = anthropic_federation_issuer.github.id
@@ -134,7 +136,7 @@ In GitHub Actions, set `shell: bash` if you pipe Conftest's output anywhere. Oth
 
 `plan.json` holds prompts and other values in plain text, so don't commit it or upload it. Protect the `policy` folder with code owners and required reviews. Otherwise the person who breaks a limit can also raise it.
 
-[`examples/unsafe`](examples/unsafe) breaks rules 1 to 6 on purpose. Never apply it.
+[`tests/unsafe`](tests/unsafe) breaks rules 1 to 6 on purpose. Never apply it.
 
 ## What it does not protect against
 
@@ -158,11 +160,14 @@ You pay for tokens and run time when the agent runs, not when you apply. Reviewi
 - [Conftest](https://www.conftest.dev/install/) to run the policy, tested with 0.71.1
 - A Claude Console organization, with admin access for the `team-workspace` submodule
 
-## Roadmap
+## Similar projects
 
-- [x] Guarded agent module with mocked tests
-- [x] `team-workspace` submodule with mocked tests
-- [x] OPA policy with its own tests
-- [ ] Examples
-- [x] Real deployments from a laptop and from GitHub Actions, with findings written up
-- [ ] 0.1.0 release
+- [claude-agent-guardrails](https://github.com/agentinfraindex/claude-agent-guardrails): OPA rules that also look for secrets in prompts and for risky tools without human approval
+- [terraform-anthropic-governance](https://github.com/cauebraz/terraform-anthropic-governance): workspaces, access and audit settings for a whole organization
+- [terraform-anthropic-agent-fleet](https://github.com/petricbranko/terraform-anthropic-agent-fleet): many agents from a folder of YAML files
+- [claude-platform-as-code](https://github.com/hkaanturgut/claude-platform-as-code): a complete setup with GitHub Actions and state in Azure
+- [Mozilla's anthropic_workloads](https://github.com/mozilla/terraform-modules/tree/main/anthropic_workloads): logins without API keys for workloads
+
+## License
+
+[Apache 2.0](LICENSE). Report security problems as described in [SECURITY.md](SECURITY.md).
