@@ -2,7 +2,7 @@
 
 Run Claude agents with limits on what they can reach, which secrets they can use and how much they can spend.
 
-> **Status: in development.** The agent module has been tested with a real account. See [what we found](docs/findings.md). The `team-workspace` submodule is still to come.
+> **Status: in development.** The agent module has been tested with a real account. See [what we found](docs/findings.md). The `team-workspace` submodule has only been tested with a mocked provider so far.
 
 This is a community module. It is not made or supported by Anthropic. It builds on Anthropic's official [`anthropics/anthropic`](https://registry.terraform.io/providers/anthropics/anthropic/latest/docs) provider, which is in public beta.
 
@@ -21,7 +21,7 @@ It is meant for small teams that use GitHub Actions and don't have a dedicated A
 | Vault | Secrets the agent can use through a placeholder |
 | Deployment | The task, the spending cap and an optional schedule |
 
-A submodule, `modules/team-workspace`, will create a team's workspace, its members and a GitHub Actions login that needs no stored Anthropic API key.
+A submodule, [`team-workspace`](#team-workspace), creates a team's workspace, its members and a GitHub Actions login that needs no stored Anthropic API key.
 
 The two are separate because the provider can't create a workspace and the agents inside it in one apply. They also need different credentials.
 
@@ -59,6 +59,36 @@ variable "github_token" {
 ```
 
 Give every token the least access that works. Terraform can't see what a token is allowed to do, so that limit is set where you create it. For a private repository, also set `repository_token`. The agent can use that token through git for the whole run, so keep it read-only unless you want the agent to push.
+
+## Team workspace
+
+Gives a team its own workspace and lets one GitHub repository deploy to it. An organization admin applies it, separately from the agents:
+
+```hcl
+# Once per organization. Every team shares it.
+resource "anthropic_federation_issuer" "github" {
+  name       = "github-actions"
+  issuer_url = "https://token.actions.githubusercontent.com"
+}
+
+module "payments" {
+  source = "github.com/IgnjatRadojicic/terraform-anthropic-guarded-agent//modules/team-workspace"
+
+  name      = "payments"
+  issuer_id = anthropic_federation_issuer.github.id
+
+  # From: gh api repos/OWNER/NAME --jq '.id, .owner.id'
+  github_repository = { id = "987654", owner_id = "12345" }
+}
+```
+
+Sign in first with `ant auth login --scope org:admin`. An API key doesn't work for this.
+
+- Only pushes to the deploy branch and its scheduled runs can log in. Pull requests can't.
+- A login lasts at most 15 minutes and only works in this workspace. No Anthropic API key is stored in GitHub.
+- Anyone who can push to the deploy branch can deploy, so protect it with required reviews.
+- Set a monthly spend limit for the workspace in the Claude Console. The provider can do it too, but only for organizations with early access.
+- Destroying the module archives the workspace and the service account for good.
 
 ## Guardrails
 
@@ -125,7 +155,7 @@ You pay for tokens and run time when the agent runs, not when you apply. Reviewi
 ## Roadmap
 
 - [x] Guarded agent module with mocked tests
-- [ ] `team-workspace` submodule
+- [x] `team-workspace` submodule with mocked tests
 - [x] OPA policy with its own tests
 - [ ] Examples
 - [x] First real deployment, with findings written up
