@@ -32,3 +32,30 @@ deny contains msg if {
 }
 
 model_is_approved(model) if model in data.limits.models
+
+# Rule 3: sandboxes and secrets may only be used with approved hosts.
+deny contains msg if {
+	some r in resources
+	some host in requested_hosts(r)
+	not host_is_approved(host)
+	msg := sprintf("%s: host %v is not approved", [r.address, host])
+}
+
+deny contains msg if {
+	some r in resources
+	r.type in {"anthropic_beta_environment", "anthropic_beta_vault_credential"}
+	not hosts_are_listed(r)
+	msg := sprintf("%s: it must list its allowed hosts", [r.address])
+}
+
+requested_hosts(r) := r.change.after.config.cloud.networking.limited.allowed_hosts if {
+	r.type == "anthropic_beta_environment"
+}
+
+requested_hosts(r) := r.change.after.auth.environment_variable.networking.limited.allowed_hosts if {
+	r.type == "anthropic_beta_vault_credential"
+}
+
+host_is_approved(host) if host in data.limits.hosts
+
+hosts_are_listed(r) if is_array(requested_hosts(r))
