@@ -103,8 +103,9 @@ Sign in first with `ant auth login --scope org:admin`. An API key doesn't work f
 - The sandbox can only reach the hosts you list, plus the one repository you attach.
 - Every run started by the deployment has a spending cap.
 - Each secret works only on the hosts you name, and its value is never stored in Terraform state.
+- The model's speed and effort and the agent's identity are set too, so changing them by hand in the Console is undone at the next apply.
 - Only six tools are on: running commands, and reading, writing, editing, finding and searching files. Web search and web fetch are off.
-- Anthropic checks each tool call before it runs. It can deny a call, or pause the run until someone approves it. Treat this as an extra check. In our tests it allowed every call, and the network and token limits did the blocking.
+- Anthropic checks each tool call before it runs. It can deny a call, or pause the run until someone approves it. Treat this as an extra check. In our first tests it allowed every call, and the network and token limits did the blocking. Later it denied a command that tried to read a secret back from a host.
 
 **Enforced by the policy**
 
