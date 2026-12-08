@@ -91,3 +91,27 @@ runs_at_most_daily(r) if r.change.after.schedule == null
 # One fixed minute and one fixed hour, such as "0 9 * * 1". The last three fields
 # only choose the days.
 runs_at_most_daily(r) if regex.match(`^\d+ \d+ \S+ \S+ \S+$`, r.change.after.schedule.cron.expression)
+
+# Rule 6: no MCP servers, and no switches that open more than the approved hosts.
+deny contains msg if {
+	some r in resources
+	r.type == "anthropic_beta_agent"
+	not has_no_mcp_servers(r)
+	msg := sprintf("%s: MCP servers are not allowed", [r.address])
+}
+
+deny contains msg if {
+	some r in resources
+	r.type == "anthropic_beta_environment"
+	some setting in {"allow_mcp_servers", "allow_package_managers"}
+	not is_switched_off(r, setting)
+	msg := sprintf("%s: %s must be set to false", [r.address, setting])
+}
+
+has_no_mcp_servers(r) if r.change.after.mcp_servers == null
+
+has_no_mcp_servers(r) if r.change.after.mcp_servers == []
+
+# Leaving a setting out isn't enough. Terraform could then keep a value that
+# someone changed by hand.
+is_switched_off(r, setting) if r.change.after.config.cloud.networking.limited[setting] == false
