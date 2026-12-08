@@ -22,6 +22,17 @@ variable "model" {
   }
 }
 
+variable "effort" {
+  description = "How hard the model works: low, medium, high, xhigh or max. Not every model supports every level. When left out, the model's default applies, but Terraform won't undo a change made by hand."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.effort == null || contains(["low", "medium", "high", "xhigh", "max"], coalesce(var.effort, "none"))
+    error_message = "Use low, medium, high, xhigh or max."
+  }
+}
+
 variable "system_prompt" {
   description = "The agent's standing instructions. Stored in state as plain text, so never put a secret here."
   type        = string
