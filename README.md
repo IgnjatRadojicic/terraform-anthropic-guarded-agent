@@ -2,7 +2,7 @@
 
 Run Claude agents with limits on what they can reach, which secrets they can use and how much they can spend.
 
-> **Status: in development.** The agent module has been tested with a real account. See [what we found](docs/findings.md). The `team-workspace` submodule has only been tested with a mocked provider so far.
+> **Status: in development.** The agent module, the policy and the `team-workspace` submodule have been tested with a real account. See [what we found](docs/findings.md).
 
 This is a community module. It is not made or supported by Anthropic. It builds on Anthropic's official [`anthropics/anthropic`](https://registry.terraform.io/providers/anthropics/anthropic/latest/docs) provider, which is in public beta.
 
@@ -87,8 +87,12 @@ Sign in first with `ant auth login --scope org:admin`. An API key doesn't work f
 - Only pushes to the deploy branch and its scheduled runs can log in. Pull requests can't.
 - A login lasts at most 15 minutes and only works in this workspace. No Anthropic API key is stored in GitHub.
 - Anyone who can push to the deploy branch can deploy, so protect it with required reviews.
+- Keep Terraform state in a remote backend, so each pipeline run knows what the last one created.
+- Terraform only sees what it manages. Check the workspace now and then for agents that it didn't create.
 - Set a monthly spend limit for the workspace in the Claude Console. The provider can do it too, but only for organizations with early access.
 - Destroying the module archives the workspace and the service account for good.
+
+[`live-test.yml`](.github/workflows/live-test.yml) shows a pipeline that logs in this way and checks the plan with the policy. It deletes the agent at the end because it is a test.
 
 ## Guardrails
 
@@ -126,6 +130,8 @@ terraform show -json tfplan > plan.json
 conftest test plan.json --policy policy --data policy/limits.yaml
 ```
 
+In GitHub Actions, set `shell: bash` if you pipe Conftest's output anywhere. Otherwise the pipeline can miss a rejected plan.
+
 `plan.json` holds prompts and other values in plain text, so don't commit it or upload it. Protect the `policy` folder with code owners and required reviews. Otherwise the person who breaks a limit can also raise it.
 
 [`examples/unsafe`](examples/unsafe) breaks rules 1 to 6 on purpose. Never apply it.
@@ -158,5 +164,5 @@ You pay for tokens and run time when the agent runs, not when you apply. Reviewi
 - [x] `team-workspace` submodule with mocked tests
 - [x] OPA policy with its own tests
 - [ ] Examples
-- [x] First real deployment, with findings written up
+- [x] Real deployments from a laptop and from GitHub Actions, with findings written up
 - [ ] 0.1.0 release
