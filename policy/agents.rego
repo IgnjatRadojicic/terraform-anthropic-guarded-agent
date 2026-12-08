@@ -59,3 +59,20 @@ requested_hosts(r) := r.change.after.auth.environment_variable.networking.limite
 host_is_approved(host) if host in data.limits.hosts
 
 hosts_are_listed(r) if is_array(requested_hosts(r))
+
+# Rule 4: every deployment must have a spending cap, no higher than the company's limit.
+deny contains msg if {
+	some r in resources
+	r.type == "anthropic_beta_deployment"
+	not spending_is_capped(r)
+	msg := sprintf("%s: it must have a spending cap within max_run_cost_usd", [r.address])
+}
+
+# The plan holds the cap as text, in cents: "100" is one dollar.
+spending_is_capped(r) if {
+	cap := r.change.after.budget.limit.max_list_cost
+	cap.currency == "USD"
+	cents := to_number(cap.amount)
+	cents > 0
+	cents <= round(data.limits.max_run_cost_usd * 100)
+}
