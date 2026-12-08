@@ -121,8 +121,13 @@ The rules are written for [OPA](https://www.openpolicyagent.org/) and run with [
 5. Every schedule runs at most once a day.
 6. Agents have no MCP servers, and sandboxes have `allow_mcp_servers` and `allow_package_managers` set to `false`.
 7. The file really is a Terraform plan.
+8. Deployments only use agents, sandboxes and vaults from the same plan.
+9. Agents have no advisors or helper agents, which could use other models and tools.
+10. Every Anthropic resource is a type the policy knows how to check.
 
 A value that is missing or not known yet counts as unsafe.
+
+Because of rule 8, an agent and its deployment must be in the same Terraform project. Rule 10 rejects types such as skills and memory stores, because no rule checks them yet. Add a type to `known_types` in `agents.rego` only once a rule covers it.
 
 To use it, copy the [`policy`](policy) folder into your repository and put your own models, hosts and cost in `limits.yaml`. Then check each plan before you apply it:
 
@@ -136,13 +141,14 @@ In GitHub Actions, set `shell: bash` if you pipe Conftest's output anywhere. Oth
 
 `plan.json` holds prompts and other values in plain text, so don't commit it or upload it. Protect the `policy` folder with code owners and required reviews. Otherwise the person who breaks a limit can also raise it.
 
-[`tests/unsafe`](tests/unsafe) breaks rules 1 to 6 on purpose. Never apply it.
+[`tests/unsafe`](tests/unsafe) breaks every rule except 7 on purpose. Never apply it.
 
 ## What it does not protect against
 
 - **An allowed host is still a way out.** If the agent can reach `api.github.com`, it could post data there.
 - **The cap is per run, and not exact.** Several deployments, or many runs started by hand, can still add up. A run stops after the step that reaches the cap, so it can go over by about one step.
 - **A token that can write.** Terraform can't see a token's permissions. If `repository_token` can write, the agent can push.
+- **A hand-made part passed through another resource.** Rule 8 only sees IDs that are known when you plan. An ID passed through another resource, such as `terraform_data`, can stay unknown until apply, and the policy treats an unknown ID as new.
 - **Any repository can be attached.** The policy doesn't check which one, and an attached repository is reachable even when `github.com` isn't an approved host.
 - **The agent can be wrong.** Guardrails limit harm, not bad advice.
 - **Runs started outside Terraform.** Someone with developer access to the workspace can start the agent through the API with a different environment and no cap. Keep that access small.
