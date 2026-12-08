@@ -1,4 +1,4 @@
-# What we found in the first real runs
+# What we found in the real runs
 
 We deployed one agent with this module to a real Anthropic account and tried to break it.
 
@@ -37,7 +37,25 @@ A run with a cap of $0.01 stopped with `budget_reached` after one step. It had c
 - **Import:** a plan with import blocks recognized all five resources. It planned to resend the tokens, because Terraform can't compare them. We didn't apply the import.
 - **Destroy:** the environment and vault were deleted. The agent and deployment were archived. The history of past runs stayed.
 
+## Deploying from GitHub Actions
+
+On 8 December 2026 we created a workspace with the `team-workspace` submodule and deployed to it from this repository, with no stored Anthropic API key. The setup is in [`live-test`](../live-test), and the pipeline is [`live-test.yml`](../.github/workflows/live-test.yml).
+
+| We tried to | Result |
+|---|---|
+| Log in from another branch | Refused with status 401, twice |
+| Log in from `main` | Worked |
+| Plan an agent with a $5 cap | Rejected by the policy, whose limit is $1 |
+| Plan the same agent with a $0.05 cap | Accepted |
+| Create the agent and delete it again | Worked, the whole run took 15 seconds |
+
+The first run on `main` failed because of our own mistake. The pipeline sent Conftest's output through `| tee`, and without `pipefail` Bash ignored the rejection. The step expected a rejection, so we noticed. In a normal pipeline the same mistake would let a rejected plan through. Setting `shell: bash` turns `pipefail` on, but a job's `defaults` replace the workflow's, so it has to be set on the job.
+
 ## Not tested
+
+- Logging in from a scheduled run, another repository or an event such as `pull_request_target`
+- Workspace members
+- Policy rules other than the spending cap rejecting a plan from the real provider
 
 - Turning on a blocked tool from inside a run
 - A secret sent to a host it isn't meant for, or in a request body
