@@ -23,6 +23,32 @@ variable "members" {
   }
 }
 
+variable "github_repository" {
+  description = "The repository that may deploy to the workspace, and its deploy branch. Get both IDs with: gh api repos/OWNER/NAME --jq '.id, .owner.id'"
+  type = object({
+    id       = string
+    owner_id = string
+    branch   = optional(string, "main")
+  })
+  nullable = false
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository.id)) && can(regex("^[0-9]+$", var.github_repository.owner_id))
+    error_message = "Use the numeric IDs of the repository and its owner, not their names."
+  }
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.github_repository.branch)) && !startswith(var.github_repository.branch, "refs/")
+    error_message = "Use one branch name, such as \"main\", without refs/heads/ or wildcards."
+  }
+}
+
+variable "issuer_id" {
+  description = "ID of the federation issuer for GitHub Actions. An organization needs only one, so it is created outside this module and shared by every team."
+  type        = string
+  nullable    = false
+}
+
 variable "deletion_protection" {
   description = "Stops Terraform from destroying or replacing the workspace, the service account and the login rule, which would archive them for good. To remove them, set this to false and apply that first."
   type        = bool
