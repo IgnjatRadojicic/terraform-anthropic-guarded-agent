@@ -2,7 +2,7 @@
 
 Run Claude agents with limits on what they can reach, which secrets they can use and how much they can spend.
 
-> **Status: in development.** The agent module has been tested with a real account. See [what we found](docs/findings.md). The policy and the `team-workspace` submodule are still to come.
+> **Status: in development.** The agent module has been tested with a real account. See [what we found](docs/findings.md). The `team-workspace` submodule is still to come.
 
 This is a community module. It is not made or supported by Anthropic. It builds on Anthropic's official [`anthropics/anthropic`](https://registry.terraform.io/providers/anthropics/anthropic/latest/docs) provider, which is in public beta.
 
@@ -70,15 +70,42 @@ Give every token the least access that works. Terraform can't see what a token i
 - Only six tools are on: running commands, and reading, writing, editing, finding and searching files. Web search and web fetch are off.
 - Anthropic checks each tool call before it runs. It can deny a call, or pause the run until someone approves it. Treat this as an extra check. In our tests it allowed every call, and the network and token limits did the blocking.
 
-**Set by your policy**
+**Enforced by the policy**
 
-A module only protects the people who use it. An [OPA](https://www.openpolicyagent.org/) policy will check the whole Terraform plan, including resources written without this module, against your own limits for models, hosts and cost.
+A module only protects the people who use it. The [policy](#policy) checks the whole Terraform plan, including resources written without this module.
+
+## Policy
+
+The rules are written for [OPA](https://www.openpolicyagent.org/) and run with [Conftest](https://www.conftest.dev/). They reject a plan unless:
+
+1. Every sandbox has a limited network.
+2. Every agent uses an approved model.
+3. Sandboxes and secrets are only used with approved hosts.
+4. Every deployment has a spending cap within your limit.
+5. Every schedule runs at most once a day.
+6. Agents have no MCP servers, and sandboxes have `allow_mcp_servers` and `allow_package_managers` set to `false`.
+7. The file really is a Terraform plan.
+
+A value that is missing or not known yet counts as unsafe.
+
+To use it, copy the [`policy`](policy) folder into your repository and put your own models, hosts and cost in `limits.yaml`. Then check each plan before you apply it:
+
+```shell
+terraform plan -out=tfplan
+terraform show -json tfplan > plan.json
+conftest test plan.json --policy policy --data policy/limits.yaml
+```
+
+`plan.json` holds prompts and other values in plain text, so don't commit it or upload it. Protect the `policy` folder with code owners and required reviews. Otherwise the person who breaks a limit can also raise it.
+
+[`examples/unsafe`](examples/unsafe) breaks rules 1 to 6 on purpose. Never apply it.
 
 ## What it does not protect against
 
 - **An allowed host is still a way out.** If the agent can reach `api.github.com`, it could post data there.
-- **The cap is per run, and not exact.** A frequent schedule can still add up. A run stops after the step that reaches the cap, so it can go over by about one step.
+- **The cap is per run, and not exact.** Several deployments, or many runs started by hand, can still add up. A run stops after the step that reaches the cap, so it can go over by about one step.
 - **A token that can write.** Terraform can't see a token's permissions. If `repository_token` can write, the agent can push.
+- **Any repository can be attached.** The policy doesn't check which one, and an attached repository is reachable even when `github.com` isn't an approved host.
 - **The agent can be wrong.** Guardrails limit harm, not bad advice.
 - **Runs started outside Terraform.** Someone with developer access to the workspace can start the agent through the API with a different environment and no cap. Keep that access small.
 - **Plain text in state.** System prompts are stored in Terraform state and plans. Keep both private.
@@ -92,13 +119,14 @@ You pay for tokens and run time when the agent runs, not when you apply. Reviewi
 
 - Terraform 1.11 or later
 - `anthropics/anthropic` provider 0.1.x
+- [Conftest](https://www.conftest.dev/install/) to run the policy, tested with 0.71.1
 - A Claude Console organization, with admin access for the `team-workspace` submodule
 
 ## Roadmap
 
 - [x] Guarded agent module with mocked tests
 - [ ] `team-workspace` submodule
-- [ ] OPA policy with its own tests
+- [x] OPA policy with its own tests
 - [ ] Examples
 - [x] First real deployment, with findings written up
 - [ ] 0.1.0 release
