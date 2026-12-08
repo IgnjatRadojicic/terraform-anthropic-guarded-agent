@@ -151,3 +151,13 @@ planned_ids contains r.change.after.id if {
 	r.type in {"anthropic_beta_agent", "anthropic_beta_environment", "anthropic_beta_vault"}
 	is_string(r.change.after.id)
 }
+
+# Rule 9: no advisors or helper agents, which could use other models and tools.
+deny contains msg if {
+	some r in resources
+	r.type == "anthropic_beta_agent"
+	not has_no_helpers(r)
+	msg := sprintf("%s: advisors and helper agents are not allowed", [r.address])
+}
+
+has_no_helpers(r) if r.change.after.multiagent == null
